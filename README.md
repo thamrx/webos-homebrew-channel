@@ -131,6 +131,12 @@ root, if a device is not rooted.
 `luna://com.webos.applicationManager/getAppInfo` call replicated using
 devmode-only endpoints.
 
+### `luna://org.webosbrew.hbchannel.service/listApps`
+Lists installed homebrew apps in one call.
+
+**Returns:**
+* `apps` [array] - `{id, version}` of each installed app
+
 ## Repository management
 
 webOS application (or remote device, via SSAP) may request Homebrew Launcher to

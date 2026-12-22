@@ -426,6 +426,7 @@ function runService(): void {
     title: string;
     type: string;
     folderPath: string;
+    version?: string;
   }
   interface AppsList {
     apps: AppInfo[];
@@ -723,6 +724,18 @@ function runService(): void {
       if (!appId) throw new Error('missing `id` string field');
       const appInfo = await getAppInfo(appId);
       return { appId, appInfo };
+    }),
+  );
+
+  /**
+   * Lists installed apps (id and version) in one call, so the frontend does
+   * not need a getAppInfo request per package.
+   */
+  service.register(
+    'listApps',
+    tryRespond(async () => {
+      const appList = await asyncCall<AppsList>(getInstallerService(), 'luna://com.webos.applicationManager/dev/listApps', {});
+      return { apps: appList.apps.map((app) => ({ id: app.id, version: app.version })) };
     }),
   );
 
