@@ -100,3 +100,98 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+/* Full-screen image viewer (Moonstone Popup stretched to the whole screen). */
+.hbc-image-viewer.moon-popup {
+    top: 0;
+    bottom: 0;
+    height: auto;
+}
+
+.hbc-viewer-image {
+    position: absolute;
+    left: 2rem;
+    right: 2rem;
+    top: 2rem;
+    bottom: 4.5rem;
+}
+
+/* Caption between the image and the previous/next buttons. */
+.hbc-viewer-caption {
+    position: absolute;
+    left: 2rem;
+    right: 2rem;
+    bottom: 3.75rem;
+    text-align: center;
+    font-size: 1rem;
+    line-height: 1.5rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.hbc-has-caption .hbc-viewer-image {
+    bottom: 5.75rem;
+}
+
+.hbc-viewer-nav {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 1rem;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.hbc-viewer-nav > * {
+    display: inline-block;
+    vertical-align: middle;
+}
+
+.hbc-viewer-counter {
+    min-width: 4rem;
+    font-size: 0.9rem;
+    color: #a6a6a6;
+}
+
+.app-description img {
+    cursor: pointer;
+}
+
+/* Screenshots from the repository's `screenshots` field. */
+.hbc-shots {
+    /* thumbnails (7.5rem + 0.5rem top padding) plus Moonstone's horizontal
+     * paging-control bar (2.5rem) below them */
+    height: 10.5rem;
+    margin-bottom: 0.25rem;
+}
+
+.hbc-shots-list {
+    white-space: nowrap;
+    padding: 0.5rem 0.5rem 0 0.5rem;
+}
+
+.hbc-shot {
+    display: inline-block;
+    position: relative;
+    width: 13.33rem;
+    height: 7.5rem;
+    margin-right: 0.75rem;
+    vertical-align: top;
+    cursor: pointer;
+    box-sizing: border-box;
+    border: 0.2rem solid transparent;
+}
+
+.hbc-shot.spotlight {
+    border-color: #cf0652;
+}
+
+.hbc-shot-image.moon-image {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+}
