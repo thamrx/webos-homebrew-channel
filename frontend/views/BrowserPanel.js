@@ -323,8 +323,11 @@ module.exports = kind({
           {
             name: 'appList', selection: false, classes: 'enyo-fill', spacing: 24, minWidth: 420, minHeight: 126, kind: DataGridList,
             scrollerOptions: {kind: Scroller, vertical: 'scroll', horizontal: 'hidden', spotlightPagingControls: true},
+            controlsPerPage: 36, // see setListCollection
             components: [{kind: AppListItem}],
             ontap: 'itemSelected',
+            onSpotlightDown: 'listDown',
+            onSpotlightUp: 'listUp',
           },
         ]},
       ]},
@@ -526,9 +529,30 @@ module.exports = kind({
   // Hand the grid a new collection and release the previous one (its
   // listeners on the shared models), without destroying those models.
   setListCollection: function (collection) {
-    var previous = this.$.appList.collection;
-    this.$.appList.set('collection', collection);
+    var list = this.$.appList;
+    var previous = list.collection;
+    // The list keeps two pages of cards and rebuilds a whole page at once when
+    // scrolling needs a third, which stalls a TV for a quarter of a second. Up
+    // to 150 apps, make the pages large enough for two to hold them all.
+    var columns = list.columns || 3;
+    var half = Math.ceil(collection.length / 2 / columns) * columns;
+    list.controlsPerPage = collection.length <= 150 ? Math.max(12 * columns, half) : 12 * columns;
+    list.set('collection', collection);
     if (previous && previous !== collection) previous.empty();
+  },
+
+  // Up and down go to the card one row away. Spotlight would find the same one
+  // by measuring every card on each key press, which is slow on a TV. It still
+  // handles the edges of the list.
+  listDown: function (sender, ev) { return this.spotRow(ev.originator, 1); },
+  listUp: function (sender, ev) { return this.spotRow(ev.originator, -1); },
+  spotRow: function (item, direction) {
+    if (!(item instanceof AppListItem)) return false;
+    var list = this.$.appList;
+    var index = item.index + direction * list.columns;
+    if (index < 0 || index >= list.collection.length) return false;
+    var next = list.childForIndex(index);
+    return !!next && Spotlight.spot(next);
   },
 
   revealWhenRendered: function () {
