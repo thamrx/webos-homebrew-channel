@@ -22,7 +22,8 @@ var
   FittableColumns = require('layout/FittableColumns'),
   sanitizeDescription = require('../sanitize-description'),
   Dom = require('enyo/dom'),
-  resolveURL = require('../baseurl').resolveURL;
+  resolveURL = require('../baseurl').resolveURL,
+  parseURL = require('../baseurl').parseURL;
 
 function versionHigher(oldVer, newVer) {
   if (typeof oldVer !== 'string' || typeof newVer !== 'string') return false
@@ -38,20 +39,67 @@ function versionHigher(oldVer, newVer) {
   return false
 }
 
+function textOrEmpty(v) {
+  return typeof v === 'string' ? v : '';
+}
+
+function formatBytes(n) {
+  if (typeof n !== 'number' || !n) return '';
+  if (n >= 1048576) return (Math.round(n / 104857.6) / 10) + ' MB';
+  return Math.max(1, Math.round(n / 1024)) + ' kB';
+}
+
+// Compact label/value row for the information table.
+var InfoRow = kind({
+  name: 'InfoRow',
+  classes: 'hbc-info-row',
+  published: {
+    label: '',
+    text: '',
+  },
+  components: [
+    {name: 'label', classes: 'hbc-info-label'},
+    {name: 'text', kind: MarqueeText, classes: 'hbc-info-value'},
+  ],
+  create: function () {
+    this.inherited(arguments);
+    this.labelChanged();
+    this.textChanged();
+  },
+  labelChanged: function () { this.$.label.set('content', this.label); },
+  // Rows without data from the repository are hidden rather than guessed.
+  textChanged: function () {
+    this.$.text.set('content', this.text);
+    this.set('showing', this.text !== '' && this.text !== null && this.text !== undefined);
+    this.bubble('onInfoRowChanged');
+  },
+});
+
+// Rows whose long values scroll by themselves (Moonstone marquee), as one
+// group: all overflowing values start together and restart together.
+var MarqueeInfoGroup = kind({
+  name: 'MarqueeInfoGroup',
+  mixins: [Marquee.Support],
+  marqueeOnSpotlight: false,
+  marqueeOnRender: true,
+  handlers: {
+    onInfoRowChanged: 'restartMarquee',
+  },
+  restartMarquee: function () {
+    if (this.hasNode()) {
+      this.stopMarquee();
+      this.startMarquee();
+    }
+    return true;
+  },
+});
+
 module.exports = kind({
   name: 'DetailsPanel',
   kind: Panel,
   title: '',
   titleBelow: '',
   headerType: 'medium',
-  headerComponents: [
-    {
-      kind: MoonImage,
-      name: 'headerImage',
-      style: 'width: 5rem; height: 5rem; float: left; padding-right: 1rem; padding-top: 0.25rem;',
-      sizing: 'contain',
-    },
-  ],
   handlers: {
     onSpotlightKeyUp: 'onKeyUp',
   },
@@ -62,62 +110,56 @@ module.exports = kind({
       kind: FittableColumns,
       classes: 'enyo-fill',
       components: [
-        {classes: 'moon-6h', components: [
-          {kind: Divider, content: 'App information'},
+        {classes: 'hbc-details-side', components: [
+          {classes: 'hbc-details-hero', components: [
+            {kind: MoonImage, name: 'appIcon', classes: 'hbc-details-icon', sizing: 'contain'},
+          ]},
           {
-            kind: LabeledTextItem,
-            label: 'Version',
-            name: 'version',
-            text: 'unknown',
+            name: 'installButton', kind: ProgressButton, content: 'Install', progress: 0,
+            classes: 'full-button',
+            minWidth: false,
+            ontap: 'installApp',
             disabled: true,
           },
-          {
-            kind: LabeledTextItem,
-            label: 'Root required',
-            name: 'rootRequired',
-            text: 'unknown',
-            disabled: true,
-          },
-          {
-            components: [
-              {
-                name: 'installButton', kind: ProgressButton, content: 'Install', progress: 0,
-                classes: 'full-button',
-                minWidth: false,
-                ontap: 'installApp',
-                disabled: true,
-              },
-            ],
-          },
-          {
-            components: [
-              {
-                name: 'launchButton', kind: Button, content: 'Launch',
-                classes: 'full-button',
-                minWidth: false,
-                ontap: 'launchApp',
-                disabled: true,
-              },
-            ],
-          },
-          {
-            components: [
-              {
-                name: 'uninstallButton', kind: Button, content: 'Uninstall',
-                classes: 'full-button',
-                minWidth: false,
-                ontap: 'uninstallApp',
-                disabled: true,
-                small: true,
-              },
-            ],
-          },
+          {classes: 'hbc-details-actions', components: [
+            {
+              name: 'launchButton', kind: Button, content: 'Launch',
+              classes: 'half-button',
+              minWidth: false,
+              small: true,
+              ontap: 'launchApp',
+              disabled: true,
+            },
+            {
+              name: 'uninstallButton', kind: Button, content: 'Uninstall',
+              classes: 'half-button',
+              minWidth: false,
+              ontap: 'uninstallApp',
+              disabled: true,
+              small: true,
+            },
+          ]},
+          {kind: Divider, content: 'Information', classes: 'hbc-details-divider'},
+          {classes: 'hbc-info-table', components: [
+            {kind: InfoRow, name: 'version', label: 'Version'},
+            {kind: InfoRow, name: 'size', label: 'Download size'},
+            {kind: InfoRow, name: 'category', label: 'Category'},
+            {kind: InfoRow, name: 'downloads', label: 'Downloads'},
+            {kind: InfoRow, name: 'stars', label: 'Stars'},
+            {kind: InfoRow, name: 'requires', label: 'webOS release'},
+            {kind: InfoRow, name: 'rootRequired', label: 'Root required'},
+            {kind: MarqueeInfoGroup, components: [
+              {kind: InfoRow, name: 'packageId', label: 'Package ID'},
+              {kind: InfoRow, name: 'source', label: 'Repository'},
+            ]},
+          ]},
         ]},
 
         {kind: FittableRows, fit: true, components: [
-          {kind: Divider, content: 'Description'},
+          {kind: Divider, content: 'About this app'},
           {fit: true,
             kind: Scroller,
+            name: 'descriptionScroller',
             horizontal: 'hidden',
             spotlightPagingControls: true,
             components: [
@@ -179,13 +221,37 @@ module.exports = kind({
   ],
   bindings: [
     // This is model passed when launching the view
-    {from: 'model.iconUri', to: '$.headerImage.src'},
-    {from: 'model.title', to: 'title'},
-    {from: 'model.id', to: 'titleBelow', transform: 'subtitleID'},
+    {from: 'model.iconUri', to: '$.appIcon.src'},
+    // the package id lives in the table (Package ID / Repository rows)
+    {from: 'model.id', to: '$.packageId.text'},
+    {from: 'model.title', to: 'title', transform: function (t) {
+      return textOrEmpty(t) || this.model.get('id');
+    }},
+    {from: 'model.shortDescription', to: 'titleBelow'},
+    {from: 'model.category', to: '$.category.text', transform: function (c) {
+      // Title as published in the repository's categories.json, else the raw id.
+      return this.categoryTitle || textOrEmpty(c);
+    }},
+    {from: 'model.stats', to: '$.downloads.text', transform: function (stats) {
+      return (stats && typeof stats.downloads === 'number') ? stats.downloads.toLocaleString('en-US') : '';
+    }},
+    {from: 'model.stats', to: '$.stars.text', transform: function (stats) {
+      return (stats && typeof stats.stars === 'number') ? stats.stars.toLocaleString('en-US') : '';
+    }},
+    {from: 'model.requirements', to: '$.requires.text', transform: function (req) {
+      return (req && req.webosRelease) ? req.webosRelease : '';
+    }},
+    {from: 'model.repository', to: '$.source.text', transform: function (url) {
+      return url ? (parseURL(url).authority || url) : '';
+    }},
+    {from: 'packageInfo.ipkSize', to: '$.size.text', transform: formatBytes},
 
     // This is data loaded from the web service
-    {from: 'packageInfo.title', to: 'title'},
-    {from: 'packageInfo.id', to: 'titleBelow', transform: 'subtitleID'},
+    // the repository's title (as on the card); the manifest's only when the
+    // repository gives none
+    {from: 'packageInfo.title', to: 'title', transform: function (t) {
+      return textOrEmpty(this.model.get('title')) || textOrEmpty(t) || this.model.get('id');
+    }},
     {from: 'descriptionModel.content', to: '$.appDescription.content', transform: function (description) {
       return '<div class="rich-description">' + sanitizeDescription(description) + '</div>';
     }},
@@ -201,7 +267,7 @@ module.exports = kind({
     },
     {
       from: 'packageInfo.rootRequired', to: '$.rootRequired.text', transform: function (value) {
-        return value === true ? 'yes' : value === false ? 'no' : value === 'optional' ? 'optional' : 'unknown';
+        return value === true ? 'Yes' : value === false ? 'No' : value === 'optional' ? 'Optional' : 'unknown';
       }
     },
 
@@ -249,10 +315,6 @@ module.exports = kind({
     if (!evt.isOffscreen) {
       this.refresh();
     }
-  },
-
-  subtitleID: function (id) {
-    return id + (!this.model.get('official') ? ' (from ' + this.repositoryURL + ')' : '');
   },
 
   version: function (v) {
@@ -355,7 +417,8 @@ module.exports = kind({
   },
   uninstallApp: function () {
     this.$.uninstallCall.send({id: this.model.get("id")});
-    this.$.uninstallButton.set('disabled', false);
+    // until the answer refreshes appInfo (which sets it again)
+    this.$.uninstallButton.set('disabled', true);
   },
 
   onInstallResponse: function (sender, msg) {
@@ -420,8 +483,8 @@ module.exports = kind({
   },
 
   onKeyUp: function (sender, evt) {
-    // Remote button "5"
-    if (evt.keyCode == 53) {
+    // Remote button "5": reinstall (only meaningful for an installed app)
+    if (evt.keyCode == 53 && this.appInfo) {
       this.$.installButton.set('disabled', false);
       this.$.installButton.set('content', 'Reinstall');
     }

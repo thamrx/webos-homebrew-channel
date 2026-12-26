@@ -23,3 +23,80 @@
 .app-description img {
     max-width: 100%;
 }
+
+/* Side column: icon, buttons and information table */
+
+.hbc-details-side {
+    width: 15rem;
+    /* Moonstone indents dividers and items 12px (0.5rem) from the panel edge */
+    padding-left: 0.5rem;
+    padding-right: 1.25rem;
+}
+
+.hbc-details-side .moon-divider,
+.hbc-details-side .moon-button {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+.hbc-details-side .full-button {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    box-sizing: border-box;
+}
+
+.hbc-details-hero {
+    text-align: center;
+    /* 36px (1.5rem) above the icon (12px panel gap + 1rem) and below it */
+    padding: 1rem 0 1.5rem 0;
+}
+
+.hbc-details-icon {
+    display: block;
+    width: 7rem;
+    height: 7rem;
+    margin: 0 auto;
+}
+
+.hbc-details-actions {
+    margin-top: 0.5rem;
+    white-space: nowrap;
+}
+
+.hbc-details-side .half-button.moon-button {
+    width: 49%;
+    min-width: 0;
+    max-width: none;
+    box-sizing: border-box;
+    margin: 0 2% 0 0;
+}
+
+.hbc-details-side .half-button.moon-button + .half-button.moon-button {
+    margin: 0;
+}
+
+.hbc-details-divider {
+    margin-top: 1rem;
+}
+
+.hbc-info-row {
+    overflow: hidden;
+    font-size: 0.8rem;
+    line-height: 1.5rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.hbc-info-label {
+    float: left;
+    color: #8c8c8c;
+}
+
+.hbc-info-value {
+    float: right;
+    color: #ffffff;
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

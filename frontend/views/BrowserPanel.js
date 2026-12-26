@@ -814,6 +814,7 @@ module.exports = kind({
         kind: DetailsPanel,
         model: ev.model,
         repositoryURL: ev.model.get('repository'),
+        categoryTitle: packageCategory(ev.model) ? categoryTitle(packageCategory(ev.model), ev.model.get('repository')) : null,
       }});
     }
   },
