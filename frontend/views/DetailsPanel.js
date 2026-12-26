@@ -58,6 +58,12 @@ var ImageViewerPopup = kind({
   },
 });
 
+// 1234567 -> 1,234,567. The first toLocaleString() of a session takes a TV
+// some 80 ms, right when the page opens.
+function withCommas(n) {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
 function formatBytes(n) {
   if (typeof n !== 'number' || !n) return '';
   if (n >= 1048576) return (Math.round(n / 104857.6) / 10) + ' MB';
@@ -155,24 +161,6 @@ module.exports = kind({
   components: [
     {kind: Spinner, name: 'spinner', content: 'Loading...', center: true, middle: true},
     {kind: Popup, name: 'errorPopup', content: 'An error occured while loading app info.', modal: false, autoDismiss: true, allowBackKey: true, allowHtml: true},
-    // Full-screen view of the screenshots and the description's images:
-    // Moonstone Popup (scrim, close button, Back key) with a Moonstone Image, a
-    // caption, and previous/next buttons when there is more than one image.
-    {
-      kind: ImageViewerPopup, name: 'imageViewer', classes: 'hbc-image-viewer',
-      showCloseButton: true, allowBackKey: true, autoDismiss: true, spotlightModal: true,
-      onHide: 'viewerClosed',
-      components: [
-        {kind: MoonImage, name: 'viewerImage', classes: 'hbc-viewer-image', sizing: 'contain'},
-        // the screenshot's caption from the repository, when it has one
-        {name: 'viewerCaption', classes: 'hbc-viewer-caption', showing: false},
-        {classes: 'hbc-viewer-nav', components: [
-          {kind: IconButton, name: 'viewerPrevButton', icon: 'arrowlargeleft', small: true, ontap: 'viewerPrev'},
-          {name: 'viewerCounter', classes: 'hbc-viewer-counter'},
-          {kind: IconButton, name: 'viewerNextButton', icon: 'arrowlargeright', small: true, ontap: 'viewerNext'},
-        ]},
-      ],
-    },
     {
       kind: FittableColumns,
       classes: 'enyo-fill',
@@ -314,10 +302,10 @@ module.exports = kind({
       return this.categoryTitle || textOrEmpty(c);
     }},
     {from: 'model.stats', to: '$.downloads.text', transform: function (stats) {
-      return (stats && typeof stats.downloads === 'number') ? stats.downloads.toLocaleString('en-US') : '';
+      return (stats && typeof stats.downloads === 'number') ? withCommas(stats.downloads) : '';
     }},
     {from: 'model.stats', to: '$.stars.text', transform: function (stats) {
-      return (stats && typeof stats.stars === 'number') ? stats.stars.toLocaleString('en-US') : '';
+      return (stats && typeof stats.stars === 'number') ? withCommas(stats.stars) : '';
     }},
     {from: 'model.requirements', to: '$.requires.text', transform: function (req) {
       return (req && req.webosRelease) ? req.webosRelease : '';
@@ -397,14 +385,21 @@ module.exports = kind({
       .filter(function (s) { return s && typeof s.url === 'string' && s.url; });
   },
 
+  // The section takes its place right away; the thumbnails follow once the
+  // page has slid in, as loading them would make that animation stutter.
   screenshotsChanged: function () {
-    var shots = this.validScreenshots();
+    this.$.screenshotsSection.set('showing', this.validScreenshots().length > 0);
+    if (this.settled) this.renderScreenshots();
+  },
+
+  renderScreenshots: function () {
+    if (this.destroyed) return;
     this.$.screenshotsList.destroyClientControls();
-    shots.forEach(function (shot, i) {
+    this.validScreenshots().forEach(function (shot, i) {
       this.$.screenshotsList.createComponent({kind: ScreenshotItem, shot: shot, index: i, owner: this});
     }, this);
-    this.$.screenshotsSection.set('showing', shots.length > 0);
     if (this.$.screenshotsList.hasNode()) this.$.screenshotsList.render();
+    this.$.screenshotsScroller.resize();
   },
 
   screenshotTapped: function (sender, ev) {
@@ -461,6 +456,10 @@ module.exports = kind({
     return ev.originator === this.$.appDescription ? this.scrollDescription(-1) : false;
   },
 
+  viewerShowing: function () {
+    return !!this.$.imageViewer && this.$.imageViewer.showing;
+  },
+
   viewerButtons: function () {
     return [this.$.viewerPrevButton, this.$.viewerNextButton, this.$.imageViewer.$.closeButton]
       .filter(function (b) { return !!b; });
@@ -477,7 +476,7 @@ module.exports = kind({
   },
 
   spotlightModeChanged: function (sender, ev) {
-    if (this.$.imageViewer.showing) this.setViewerButtonsFocusable(!!ev.pointerMode);
+    if (this.viewerShowing()) this.setViewerButtonsFocusable(!!ev.pointerMode);
   },
 
   // The viewer gives no control focus by itself: with the remote, left and
@@ -532,7 +531,7 @@ module.exports = kind({
     // While the viewer is open, nothing behind it reacts. (With the Magic
     // Remote's pointer hidden, OK "clicks" whatever has native focus, which
     // was the image's link.)
-    if (this.$.imageViewer.showing) {
+    if (this.viewerShowing()) {
       ev.preventDefault();
       ev.stopPropagation();
       return;
@@ -566,9 +565,33 @@ module.exports = kind({
     return a.href === img.src;
   },
 
+  // Full-screen view of the screenshots and the description's images:
+  // Moonstone Popup (scrim, close button, Back key) with a Moonstone Image, a
+  // caption, and previous/next buttons when there is more than one image.
+  // Created on first use, which keeps opening the page itself fast.
+  createViewer: function () {
+    if (this.$.imageViewer) return;
+    this.createComponent({
+      kind: ImageViewerPopup, name: 'imageViewer', classes: 'hbc-image-viewer',
+      showCloseButton: true, allowBackKey: true, autoDismiss: true, spotlightModal: true,
+      onHide: 'viewerClosed',
+      components: [
+        {kind: MoonImage, name: 'viewerImage', classes: 'hbc-viewer-image', sizing: 'contain'},
+        // the screenshot's caption from the repository, when it has one
+        {name: 'viewerCaption', classes: 'hbc-viewer-caption', showing: false},
+        {classes: 'hbc-viewer-nav', components: [
+          {kind: IconButton, name: 'viewerPrevButton', icon: 'arrowlargeleft', small: true, ontap: 'viewerPrev'},
+          {name: 'viewerCounter', classes: 'hbc-viewer-counter'},
+          {kind: IconButton, name: 'viewerNextButton', icon: 'arrowlargeright', small: true, ontap: 'viewerNext'},
+        ]},
+      ],
+    });
+  },
+
   showViewerImage: function (index) {
     var count = (this.viewerSources || []).length;
     if (!count) return;
+    this.createViewer();
     this.viewerIndex = (index + count) % count;
     this.$.viewerImage.set('src', this.viewerSources[this.viewerIndex]);
     this.$.viewerCounter.set('content', (this.viewerIndex + 1) + ' / ' + count);
@@ -597,6 +620,10 @@ module.exports = kind({
     // when showing the error popup, whoops.
     if (!evt.isOffscreen) {
       this.refresh();
+      if (!this.settled) {
+        this.settled = true;
+        setTimeout(this.renderScreenshots.bind(this), 0);
+      }
     }
   },
 
