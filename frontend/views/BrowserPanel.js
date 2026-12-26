@@ -58,6 +58,21 @@ function categoryTitle(id, repositoryURL) {
   return id;
 }
 
+// Dotted-version comparison (a copy of DetailsPanel's versionHigher): true
+// when newVer is higher. Cards only flag an update for a higher version.
+function versionHigher(oldVer, newVer) {
+  if (typeof oldVer !== 'string' || typeof newVer !== 'string') return false;
+  var oldParts = oldVer.split('.');
+  var newParts = newVer.split('.');
+  for (var i = 0; i < newParts.length; i++) {
+    var a = ~~newParts[i];
+    var b = ~~oldParts[i];
+    if (a > b) return true;
+    if (a < b) return false;
+  }
+  return false;
+}
+
 function formatCount(n) {
   if (typeof n !== 'number') return '';
   if (n >= 1000000) return (Math.round(n / 100000) / 10) + 'M';
@@ -149,6 +164,10 @@ var AppListItem = kind({
     {classes: 'hbc-app-icon-wrap', components: [
       {kind: MoonImage, name: 'img', classes: 'hbc-app-icon', sizing: 'contain'},
     ]},
+    // Top-right corner: Moonstone's check icon when the app is installed on
+    // this TV, or an "Update" badge when the repository has a newer version.
+    {kind: Icon, name: 'installedBadge', icon: 'check', small: true, classes: 'hbc-installed-badge', showing: false},
+    {name: 'updateBadge', classes: 'hbc-badge hbc-update-badge', content: 'Update', showing: false},
     {classes: 'hbc-app-text', components: [
       {name: 'caption', classes: 'hbc-app-title', kind: Marquee.Text},
       {name: 'description', classes: 'hbc-app-description', kind: Marquee.Text},
@@ -165,9 +184,24 @@ var AppListItem = kind({
     ]},
   ],
 
+  installed: false,
+  updateAvailable: false,
+  installedChanged: function () { this.updateStatus(); },
+  updateAvailableChanged: function () { this.updateStatus(); },
+  updateStatus: function () {
+    var update = this.installed && this.updateAvailable;
+    this.$.installedBadge.set('showing', this.installed && !update);
+    this.$.updateBadge.set('showing', update);
+    // the title makes room for the corner badge only when there is one
+    this.addRemoveClass('hbc-installed', this.installed && !update);
+    this.addRemoveClass('hbc-has-update', update);
+  },
+
   bindings: [
     {from: 'model.title', to: '$.caption.content'},
     {from: 'model.iconUri', to: '$.img.src'},
+    {from: 'model.installed', to: 'installed', transform: function (v) { return v === true; }},
+    {from: 'model.updateAvailable', to: 'updateAvailable', transform: function (v) { return v === true; }},
     {from: 'model', to: '$.description.content', transform: function (model) {
       return model ? (model.get('shortDescription') || model.get('id')) : '';
     }},
@@ -296,6 +330,10 @@ module.exports = kind({
     ]},
     {kind: LunaService, name: 'updateStartupScript', service: 'luna://org.webosbrew.hbchannel.service', method: 'updateStartupScript'},
     {kind: LunaService, name: 'autostart', service: 'luna://org.webosbrew.hbchannel.service', method: 'autostart'},
+    // Installed state: one listApps call; services without it (older Homebrew
+    // Channel versions) are asked per package with getAppInfo instead.
+    {kind: LunaService, name: 'listAppsCall', service: 'luna://org.webosbrew.hbchannel.service', method: 'listApps', onResponse: 'listAppsResponse', onError: 'listAppsError'},
+    {kind: LunaService, name: 'installedCall', service: 'luna://org.webosbrew.hbchannel.service', method: 'getAppInfo', onResponse: 'installedResponse', onError: 'installedError'},
   ],
 
   query: '',
@@ -315,13 +353,18 @@ module.exports = kind({
     if (!evt.isOffscreen) {
       console.info('transitionFinished:', evt);
       // Coming back from a details page the list stays as it was (scroll
-      // position and focus included). The repositories are only reloaded when Settings changed which ones to use,
+      // position and focus included); only the installed/update state is
+      // re-checked, since an app may have been installed or removed. The
+      // repositories are only reloaded when Settings changed which ones to use,
       // when the last load brought nothing (e.g. no network yet at start-up),
       // or with the refresh button.
       var repos = ConfigUtils.getRepositories();
       var sameRepos = this.repositoryURLs && repos.join('\n') === this.repositoryURLs.join('\n');
-      var loaded = this.repository && (this.loading || this.repository.length);
-      if (!sameRepos || !loaded) this.refresh();
+      if (sameRepos && this.repository && (this.loading || this.repository.length)) {
+        if (!this.loading) this.checkInstalled();
+      } else {
+        this.refresh();
+      }
     }
   },
 
@@ -364,6 +407,10 @@ module.exports = kind({
                 try {
                   if (data && data.packages) {
                     data.packages.forEach(function (element) {
+                      // the installed/update state is ours (from the TV), not
+                      // the repository's to set
+                      delete element.installed;
+                      delete element.updateAvailable;
                       element.uid = element.id + '|' + url;
                       element.repository = url;
                       element.official = url === ConfigUtils.repositoryBaseURL;
@@ -461,6 +508,7 @@ module.exports = kind({
     this.loading = false;
     this.applyFilters();
     this.revealWhenRendered();
+    this.checkInstalled();
   },
 
   // Hand the grid a new collection and release the previous one (its
@@ -489,6 +537,83 @@ module.exports = kind({
       }
     };
     check();
+  },
+
+  // Ask the service which packages are installed (one listApps call; older
+  // services per package, a few at a time) and mark their models; cards show
+  // a check in their top-right corner for those.
+  checkInstalled: function () {
+    if (!window.PalmSystem) return;
+    this.installedGeneration = (this.installedGeneration || 0) + 1;
+    // listApps is tried every time: right after a Homebrew Channel update the
+    // old service may still be the one answering
+    var request = this.$.listAppsCall.send({});
+    request.generation = this.installedGeneration;
+  },
+
+  listAppsResponse: function (sender, msg) {
+    if (!msg.originator || msg.originator.generation !== this.installedGeneration) return true;
+    if (!msg.apps) return this.listAppsError(sender, msg);
+    var versions = {};
+    msg.apps.forEach(function (app) { versions[app.id] = app.version; });
+    this.allPackages().forEach(function (m) {
+      var installed = Object.prototype.hasOwnProperty.call(versions, m.get('id'));
+      var manifest = m.get('manifest');
+      m.set('updateAvailable', installed && versionHigher(versions[m.get('id')], manifest && manifest.version));
+      m.set('installed', installed);
+    });
+    return true;
+  },
+
+  listAppsError: function (sender, msg) {
+    if (!msg.originator || msg.originator.generation !== this.installedGeneration) return true;
+    // Older services don't have listApps: ask them per package instead. Any
+    // other failure (service down) would fail per package just the same.
+    if (/unknown method/i.test(msg.errorText || '')) this.checkInstalledEach();
+    return true;
+  },
+
+  checkInstalledEach: function () {
+    var ids = [];
+    this.allPackages().forEach(function (m) {
+      if (ids.indexOf(m.get('id')) === -1) ids.push(m.get('id'));
+    });
+    this.installedQueue = ids;
+    for (var i = 0; i < 4; i++) this.nextInstalledCheck();
+  },
+
+  nextInstalledCheck: function () {
+    if (!this.installedQueue || !this.installedQueue.length) return;
+    var id = this.installedQueue.shift();
+    var request = this.$.installedCall.send({id: id});
+    request.appId = id;
+    request.generation = this.installedGeneration;
+  },
+
+  markInstalled: function (request, appInfo) {
+    // an answer from an older round neither counts nor frees a slot in the
+    // current round's four
+    if (!request || request.generation !== this.installedGeneration) return;
+    this.allPackages().forEach(function (m) {
+      if (m.get('id') !== request.appId) return;
+      // Update available: the repository's version (from the package's
+      // manifest) is higher than the installed one.
+      var manifest = m.get('manifest');
+      var latest = manifest && manifest.version;
+      m.set('updateAvailable', !!appInfo && versionHigher(appInfo.version, latest));
+      m.set('installed', !!appInfo);
+    });
+    this.nextInstalledCheck();
+  },
+
+  installedResponse: function (sender, msg) {
+    this.markInstalled(msg.originator, msg.appInfo || null);
+    return true;
+  },
+
+  installedError: function (sender, msg) {
+    this.markInstalled(msg.originator, null);
+    return true;
   },
 
   allPackages: function () {
