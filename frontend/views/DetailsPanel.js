@@ -150,6 +150,7 @@ module.exports = kind({
   headerType: 'medium',
   handlers: {
     onSpotlightKeyUp: 'onKeyUp',
+    onSpotlightDown: 'sideDown',
   },
   components: [
     {kind: Spinner, name: 'spinner', content: 'Loading...', center: true, middle: true},
@@ -176,7 +177,7 @@ module.exports = kind({
       kind: FittableColumns,
       classes: 'enyo-fill',
       components: [
-        {classes: 'hbc-details-side', components: [
+        {name: 'side', classes: 'hbc-details-side', components: [
           {classes: 'hbc-details-hero', components: [
             {kind: MoonImage, name: 'appIcon', classes: 'hbc-details-icon', sizing: 'contain'},
           ]},
@@ -242,6 +243,10 @@ module.exports = kind({
                 content: 'No description provided for this package',
                 allowHtml: true,
                 spotlight: true,
+                // with the remote, up/down scroll the text in steps; focus
+                // only moves on once the top or bottom is reached
+                onSpotlightDown: 'descriptionDown',
+                onSpotlightUp: 'descriptionUp',
               },
               {
                 kind: LabeledTextItem,
@@ -420,6 +425,40 @@ module.exports = kind({
     var origin = this.viewerOrigin;
     this.viewerOrigin = null;
     if (origin && !origin.destroyed && !Spotlight.getPointerMode()) Spotlight.spot(origin);
+  },
+
+  scrollDescription: function (direction) {
+    var scroller = this.$.descriptionScroller;
+    // the content may have changed size since the Scroller last measured
+    scroller.resize();
+    var b = scroller.getScrollBounds();
+    var maxTop = Math.max(0, b.height - b.clientHeight);
+    var top = scroller.getScrollTop();
+    if ((direction > 0 && top >= maxTop - 1) || (direction < 0 && top <= 0)) return false;
+    var step = Math.round(b.clientHeight * 0.6);
+    scroller.scrollTo(0, Math.max(0, Math.min(maxTop, top + direction * step)), true);
+    return true;
+  },
+
+  // Down on the lowest button of the left column: nothing is focusable below
+  // it, so Spotlight would not move at all. Go on to the right-hand column
+  // instead: the screenshots, or else the description, which then scrolls
+  // with further Down presses.
+  sideDown: function (sender, ev) {
+    var origin = ev.originator;
+    if (!origin || !origin.isDescendantOf || !origin.isDescendantOf(this.$.side)) return false;
+    if (Spotlight.NearestNeighbor.getNearestNeighbor('DOWN', origin)) return false;
+    var shots = this.$.screenshotsSection.showing && this.$.screenshotsList.getControls();
+    Spotlight.spot(shots && shots.length ? shots[0] : this.$.appDescription);
+    return true;
+  },
+
+  descriptionDown: function (sender, ev) {
+    return ev.originator === this.$.appDescription ? this.scrollDescription(1) : false;
+  },
+
+  descriptionUp: function (sender, ev) {
+    return ev.originator === this.$.appDescription ? this.scrollDescription(-1) : false;
   },
 
   viewerButtons: function () {
@@ -620,6 +659,17 @@ module.exports = kind({
       this.$.appDescription.hasNode().onclick = function (event) {
         return self.descriptionClicked(event);
       };
+      // Images in the description load after it is rendered and make it
+      // taller. The Scroller keeps the scroll limit it measured before, so
+      // the remote's arrows would not scroll until the wheel was used; measure
+      // again once an image has loaded (load does not bubble, hence capture).
+      var node = this.$.appDescription.hasNode();
+      if (this.remeasuredNode === node) return;
+      this.remeasuredNode = node;
+      var scroller = this.$.descriptionScroller;
+      var remeasure = function () { if (!scroller.destroyed) scroller.resize(); };
+      node.addEventListener('load', remeasure, true);
+      node.addEventListener('error', remeasure, true);
     };
   }),
   openExternalURL: function (url) {

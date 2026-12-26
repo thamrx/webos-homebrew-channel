@@ -29,6 +29,7 @@ var
   Collection = require('enyo/Collection'),
   resolveURL = require('../baseurl').resolveURL,
   LunaService = require('enyo-webos/LunaService'),
+  Spotlight = require('spotlight'),
   ConfigUtils = require('../configutils.js'),
   SettingsPanel = require('./SettingsPanel.js');
 
@@ -343,6 +344,17 @@ module.exports = kind({
 
   create: function () {
     this.inherited(arguments);
+    var self = this;
+    // arrow or OK keys pressed before the list appears: the user is already
+    // navigating, so the startup focus handling leaves their focus alone
+    this.earlyKeyHandler = function (ev) {
+      var k = ev.keyCode;
+      if ((k >= 37 && k <= 40) || k === 13 || k === 16777221) self.userNavigated = true;
+    };
+    // a Magic Remote click (e.g. into the search field) counts as well
+    this.earlyPointerHandler = function () { self.userNavigated = true; };
+    window.addEventListener('keydown', this.earlyKeyHandler, true);
+    window.addEventListener('mousedown', this.earlyPointerHandler, true);
     this.refresh();
 
     this.$.updateStartupScript.send({});
@@ -532,11 +544,54 @@ module.exports = kind({
         list.removeClass('hbc-list-loading');
         self.$.resultsHeader.removeClass('hbc-list-loading');
         self.$.spinner.set('showing', false);
+        self.startupFocus();
       } else {
         setTimeout(check, 30);
       }
     };
     check();
+  },
+
+  // On a cold start nothing has focus; the first arrow key focuses the first
+  // result instead of whatever Spotlight picked (the search field).
+  isActivePanel: function () {
+    var p = this.parent;
+    while (p && typeof p.getActive !== 'function') p = p.parent;
+    return !p || p.getActive() === this;
+  },
+
+  startupFocus: function () {
+    if (this.startupFocusDone) return;
+    this.startupFocusDone = true;
+    var self = this;
+    window.removeEventListener('keydown', this.earlyKeyHandler, true);
+    window.removeEventListener('mousedown', this.earlyPointerHandler, true);
+    if (this.userNavigated) return;
+    // e.g. a launch that opens Settings directly: leave its focus alone
+    if (this.isActivePanel()) Spotlight.unspot();
+    // Spotlight's "last control" changes once the Magic Remote pointer has
+    // been on something; from then on the arrows resume from there, as usual.
+    var startLast = Spotlight.getLastControl();
+    this.firstKeyHandler = function (ev) {
+      var arrow = ev.keyCode >= 37 && ev.keyCode <= 40;
+      if (!arrow || !self.isActivePanel()) return;
+      window.removeEventListener('keydown', self.firstKeyHandler, true);
+      self.userNavigated = true;
+      var current = Spotlight.getCurrent();
+      if (current && Spotlight.isSpottable(current)) return;
+      if (Spotlight.getLastControl() !== startLast) return;
+      var first = null;
+      try { first = self.$.appList.childForIndex(0); } catch (e) { first = null; }
+      if (first) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        // the repository error popup captures focus and would swallow this
+        if (self.$.errorPopup.showing) self.$.errorPopup.hide();
+        Spotlight.setPointerMode(false);
+        Spotlight.spot(first);
+      }
+    };
+    window.addEventListener('keydown', this.firstKeyHandler, true);
   },
 
   // Ask the service which packages are installed (one listApps call; older
@@ -719,17 +774,37 @@ module.exports = kind({
     var wanted = cats.map(function (c) { return c + '=' + categoryTitle(c); }).join(',');
     if (this.renderedCategories !== wanted) {
       this.renderedCategories = wanted;
+      // the list is rebuilt (e.g. a late categories.json brings titles or
+      // order): keep 5-way focus on the same category
+      var focusedValue = this.focusedNavValue(this.$.categoryList);
       this.$.categoryList.destroyClientControls();
       this.$.categoryList.createComponent({kind: NavItem, label: 'All apps', value: 'all', owner: this});
       cats.forEach(function (c) {
         this.$.categoryList.createComponent({kind: NavItem, label: categoryTitle(c), value: c, owner: this});
       }, this);
       this.$.categoryList.render();
+      this.respotNavValue(this.$.categoryList, focusedValue);
     }
     var category = this.category;
     this.$.categoryList.getClientControls().forEach(function (item) {
       item.set('count', item.value === 'all' ? total : (counts[item.value] || 0));
       item.set('selected', item.value === category);
+    });
+  },
+
+  // The value of the sidebar item in `list` that has 5-way focus, if any.
+  focusedNavValue: function (list) {
+    var focused = Spotlight.getCurrent();
+    while (focused && !(focused instanceof NavItem)) focused = focused.parent;
+    return focused && focused.parent === list ? focused.value : undefined;
+  },
+
+  respotNavValue: function (list, value) {
+    if (value === undefined) return;
+    list.getClientControls().some(function (item) {
+      if (item.value !== value) return false;
+      Spotlight.spot(item);
+      return true;
     });
   },
 
@@ -740,11 +815,13 @@ module.exports = kind({
     var list = this.$.rootOptions;
     if (this.renderedRootFilters !== wanted) {
       this.renderedRootFilters = wanted;
+      var focusedValue = this.focusedNavValue(list);
       list.destroyClientControls();
       present.forEach(function (f) {
         list.createComponent({kind: NavItem, label: f.label, value: f.value, owner: this});
       }, this);
       if (list.hasNode()) list.render();
+      this.respotNavValue(list, focusedValue);
     }
     var current = this.rootFilter;
     list.getClientControls().forEach(function (item) {
