@@ -92,16 +92,32 @@ var NestedSource = kind({
   kind: Source,
   name: 'NestedSource',
   collection: null,
-  // called once this repository has answered; done(true) when it failed
+  // called once this repository has answered, successfully or not, or has
+  // not answered within `timeout` ms (enyo's Ajax has no time limit of its
+  // own); done(true) when it failed
   done: null,
+  timeout: 20000,
   fetch: function (model, opts) {
-    var self = this;
+    var self = this, finished = false, timer;
     var finish = function (failed) {
-      if (self.done) self.done(failed);
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      if (self.done) self.done(!!failed);
     };
+    timer = setTimeout(function () {
+      if (finished || self.released) return;
+      console.warn('repository timed out:', self.collection.url);
+      self.collection.errorCode = 'timeout';
+      opts.error([], 'timeout');
+      finish(true);
+    }, this.timeout);
     console.info('NestedSource.fetch()', model, opts, this.collection);
     this.collection.fetch({
       success: function(col, _, result) {
+        // answered after the time-out or after a newer load replaced this
+        // one: enyo has already added the result, take it out again
+        if (finished || self.released) { col.empty(); finish(); return; }
         console.info('nested success:', result, col);
         if (result.length === 1 && result[0].attributes.repository === null) {
           col.errorCode = '600';
@@ -113,6 +129,7 @@ var NestedSource = kind({
         }
       },
       error: function(col, state, next, errorCode) {
+        if (finished || self.released) { finish(); return; }
         console.info('nested error:', arguments, this);
         col.errorCode = errorCode;
         opts.error([], errorCode);
@@ -320,6 +337,7 @@ module.exports = kind({
     var generation = this.loadGeneration = (this.loadGeneration || 0) + 1;
     var pending = repos.length;
     this.repositoryURLs = repos;
+    this.releaseRepository();
     this.loadCategories(repos);
     this.startLoading();
     if (repos.length === 0) {
@@ -394,6 +412,21 @@ module.exports = kind({
       request.error(function () { return true; });
       request.go();
     });
+  },
+
+  // The store hands every load the same model instances; empty the previous
+  // load's collections so their listeners on those models go too.
+  releaseRepository: function () {
+    var previous = this.repository;
+    if (!previous) return;
+    if (previous.source && previous.source.forEach) {
+      previous.source.forEach(function (src) {
+        if (!src) return;
+        src.released = true;
+        if (src.collection) src.collection.empty();
+      });
+    }
+    previous.empty();
   },
 
   // Every failed repository so far (enyo's collection status only changes on
