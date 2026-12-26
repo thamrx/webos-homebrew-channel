@@ -1,0 +1,324 @@
+/* Browser panel: sidebar + app grid. Sizes in rem so Moonstone's
+ * resolution independence scales them for 720p/1080p/4K. */
+
+/* Same outer height as the small IconButtons next to it (Moonstone's
+ * @moon-icon-button-small-size, 60px at 1080p = 2.5rem). */
+.hbc-search.moon-input-decorator {
+    box-sizing: border-box;
+    height: 2.5rem;
+    width: auto;
+    padding: 0 0.25rem 0 1rem;
+    white-space: nowrap;
+    vertical-align: middle;
+    margin-right: 0.5rem;
+    /* line up with the IconButtons, which sit 0.25rem lower */
+    position: relative;
+    top: 0.25rem;
+}
+
+.hbc-search .moon-input {
+    width: 10rem;
+    height: 2rem;
+    line-height: 2rem;
+}
+
+/* The magnifier gets its own 2rem box, centred on the input's line, instead
+ * of overflowing into the decorator's right padding. */
+.hbc-search.moon-input-decorator .moon-icon.small,
+.hbc-search.moon-input-decorator.spotlight .moon-icon.small {
+    width: 2rem;
+    height: 2rem;
+    line-height: 2rem;
+    margin: 0;
+    text-align: center;
+    vertical-align: middle;
+}
+
+.hbc-sidebar {
+    width: 14rem;
+    padding-right: 1rem;
+}
+
+.hbc-sidebar-divider {
+    margin-top: 0.75rem;
+}
+
+.hbc-nav-item.moon-item {
+    padding-top: 0.15rem;
+    padding-bottom: 0.15rem;
+    margin: 0;
+    font-size: 0.95rem;
+    line-height: 1.45rem;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.hbc-nav-label {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.hbc-nav-count {
+    float: right;
+    margin-left: 0.5rem;
+    opacity: 0.6;
+    font-size: 0.85rem;
+}
+
+.hbc-main {
+    padding-left: 1rem;
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.hbc-results-header {
+    font-size: 0.85rem;
+    line-height: 1.5rem;
+    color: #a6a6a6;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0 0 0.5rem 0.25rem;
+}
+
+.hbc-list-wrap {
+    position: relative;
+}
+
+/* Rendering behind the spinner while (re)loading. (opacity, not
+ * visibility: the grid sets visibility on its own items.) */
+.hbc-list-wrap .hbc-list-loading,
+.hbc-results-header.hbc-list-loading {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* DataGridList puts one row-spacing (24px) above the first row, so at the
+ * top of the list the cards sat lower than they do once scrolled (when rows
+ * run up to the list's edge). Pull the rows up by that spacing. */
+.hbc-list-wrap .enyo-data-grid-list .enyo-touch-scroller-client > .active {
+    margin-top: -1rem;
+}
+
+/* App tile. Square corners like Moonstone's own items and images. */
+
+.hbc-app-item.moon-item {
+    box-sizing: border-box;
+    padding: 0.75rem;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.hbc-app-item.spotlight {
+    background: #cf0652;
+}
+
+.hbc-app-item.moon-item {
+    position: relative;
+}
+
+/* "Requires root": right-aligned on the downloads line, only while focused. */
+.hbc-app-meta .hbc-root-badge {
+    float: right;
+    margin: 0;
+    visibility: hidden;
+}
+
+.hbc-app-item.spotlight .hbc-root-badge {
+    visibility: visible;
+}
+
+/* Icon centred vertically in the card (the grid makes cards taller than
+ * their text), text column next to it. */
+.hbc-app-icon-wrap {
+    position: absolute;
+    left: 0.375rem;
+    top: 50%;
+    width: 4rem;
+    height: 4rem;
+    margin-top: -2rem;
+}
+
+.hbc-app-icon.moon-image {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+}
+
+.hbc-app-text {
+    overflow: hidden;
+    margin-left: 5.125rem;
+    position: relative;
+    top: 50%;
+    -webkit-transform: translateY(-50%);
+    transform: translateY(-50%);
+}
+
+.hbc-app-title {
+    font-size: 1.1rem;
+    line-height: 1.5rem;
+    font-weight: bold;
+    color: #ffffff;
+}
+
+/* single line; Moonstone's marquee scrolls it when the tile has focus */
+.hbc-app-description {
+    font-size: 0.85rem;
+    line-height: 1.2rem;
+    color: #c8c8c8;
+}
+
+.hbc-app-item.spotlight .hbc-app-description {
+    color: #ffffff;
+}
+
+.hbc-app-meta {
+    margin-top: 0.3rem;
+    height: 1rem;
+    white-space: nowrap;
+    overflow: hidden;
+    font-size: 0.7rem;
+    line-height: 1rem;
+    color: #8c8c8c;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.hbc-app-item.spotlight .hbc-app-meta {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.hbc-badge {
+    display: inline-block;
+    margin-right: 0.4rem;
+    padding: 0 0.35rem;
+    background: rgba(255, 255, 255, 0.85);
+    color: #000000;
+    font-weight: bold;
+    font-size: 0.6rem;
+    line-height: 0.95rem;
+    vertical-align: top;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.hbc-downloads {
+    margin-right: 0.5rem;
+}
+
+/* Download count: our own download glyph (Moonstone has none), drawn in
+ * the meta text colour; white on a focused card. */
+.hbc-downloads:before {
+    content: '';
+    display: inline-block;
+    width: 0.75rem;
+    height: 0.75rem;
+    margin: 0 0.25rem 0 0;
+    vertical-align: -0.05rem;
+    background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238c8c8c' stroke-width='2.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12M6.5 10l5.5 5.5 5.5-5.5M4 17.5V21h16v-3.5'/%3E%3C/svg%3E") no-repeat center;
+    background-size: contain;
+}
+
+.hbc-app-item.spotlight .hbc-downloads:before {
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12M6.5 10l5.5 5.5 5.5-5.5M4 17.5V21h16v-3.5'/%3E%3C/svg%3E");
+}
+
+.hbc-downloads:empty:before {
+    display: none;
+}
+
+/* Star count: Moonstone's star icon, sized to the meta text. */
+.hbc-stars {
+    margin-right: 0.5rem;
+}
+
+.hbc-app-meta .hbc-star-icon.moon-icon.small {
+    display: inline-block;
+    width: 0.75rem;
+    height: 1rem;
+    line-height: 1rem;
+    font-size: 1.5rem;
+    margin: 0 0.25rem 0 0;
+    vertical-align: top;
+    color: inherit;
+}
+
+.hbc-app-item.spotlight .hbc-badge {
+    background: #ffffff;
+    color: #cf0652;
+}
+
+/* Empty state */
+
+.hbc-empty {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 30%;
+    text-align: center;
+}
+
+.hbc-empty-title {
+    font-size: 1.4rem;
+    color: #ffffff;
+    margin-bottom: 0.5rem;
+}
+
+.hbc-empty-hint {
+    font-size: 0.9rem;
+    color: #a6a6a6;
+}
+
+/* While there's a query the magnifier turns into a clear (x) button. */
+.hbc-search .hbc-search-clear {
+    cursor: pointer;
+}
+
+/* No rule above the headers (Moonstone draws one by default). */
+.main-view .moon-header {
+    border-top: none;
+}
+
+/* Medium header, one step smaller: title 84px instead of 120px at 1080p,
+ * header 180px instead of 240px. */
+.main-view .moon-header.moon-medium-header {
+    height: 7.5rem;
+}
+
+.main-view .moon-medium-header .moon-header-title {
+    font-size: 3.5rem;
+}
+
+/* Results bar: count left, sort right. */
+.hbc-results-bar {
+    position: relative;
+    height: 2.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.hbc-results-right {
+    float: right;
+    white-space: nowrap;
+    /* right edge level with the cards' right edge (the grid's paging
+     * controls take the space beyond it) */
+    margin-right: 4rem;
+}
+
+.hbc-results-right > * {
+    display: inline-block;
+    vertical-align: middle;
+}
+
+.hbc-results-bar .hbc-results-header {
+    line-height: 2.5rem;
+    /* left edge level with the cards */
+    padding: 0 0 0 1rem;
+}
+
+/* Search, refresh and settings together in the top-right corner of the
+ * header: 48px from the top and from the right edge of the screen. */
+.hbc-browser-panel .moon-header-client {
+    padding-right: 0;
+    top: 0.75rem;
+    right: 1rem;
+    bottom: auto;
+}

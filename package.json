@@ -37,6 +37,7 @@
         "services/elevate-service"
     ],
     "styles": [
+        "frontend/views/BrowserPanel.css",
         "frontend/views/DetailsPanel.css"
     ],
     "repository": {
